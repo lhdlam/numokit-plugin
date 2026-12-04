@@ -102,6 +102,75 @@ chk "README.md" "codebase-memory"        "README documents the graph integration
 chk "README.md" "không phải phụ thuộc"   "README states the graph is optional"
 chk "README.md" "check_index_coverage"   "README names the coverage check"
 
+# /numokit:vote — three voters on three DIFFERENT sources. Same-source voters would fail
+# the same way, so "3/3" would prove one mistake copied three times. The source split and
+# the cross-source bans are what make a ballot worth counting.
+VS="agents/issue-voter-spec.md"
+VC="agents/issue-voter-code.md"
+VT="skills/vote-issues/SKILL.md"
+
+for a in "$VS" "$VC"; do
+    n="$(basename "$a" .md)"
+    has_file "$a" "$n agent exists"
+    head -5 "$ROOT/$a" | grep -q "^name: $n" && ok "$n has frontmatter name" || bad "$n frontmatter name"
+    grep -q "^tools: " "$ROOT/$a" && ok "$n declares its tools" || bad "$n must declare tools"
+    if grep -qE "^tools: .*(Edit|Write|NotebookEdit)" "$ROOT/$a"; then
+        bad "$n must not have write tools"
+    else
+        ok "$n is read-only (no Edit/Write)"
+    fi
+done
+
+# The cross-source bans: each voter must refuse the other's material
+chkw "$VS" "KHÔNG mở file nguồn"        "spec voter refuses to read source files"
+chkw "$VS" "KHÔNG suy đáp án từ code"   "spec voter will not infer an answer from code"
+chk  "$VS" "business_decision"          "spec voter flags a customer business decision"
+chkw "$VS" "mơ hồ KHÔNG phải là đáp án" "spec voter treats ambiguous docs as not found"
+chk  "$VS" "searched"                   "spec voter reports where it searched"
+chkw "$VC" "KHÔNG mở" "code voter refuses to read the spec"
+chkw "$VC" "KHÔNG có nghĩa" "code voter does not treat current behaviour as correct"
+chk  "$VC" "current_behaviour"          "code voter separates behaviour from answer"
+chk  "$VC" "looks_like_bug"             "code voter flags behaviour that looks like a bug"
+chkw "$VC" "Tiền lệ là bằng chứng mạnh hơn" "code voter ranks precedent above behaviour"
+chk  "$VC" "#13"                        "code voter follows the graph rule"
+chk  "$VC" "ranh giới động"              "code voter keeps the dynamic-boundary fallback"
+# The code voter is the only voter with Bash — it must be bounded to reading history
+chkw "$VC" "never for commands with side effects" "code voter's shell is read-only"
+grep -q "^tools: .*Bash" "$ROOT/$VC" && ok "code voter has Bash for git history" \
+    || bad "code voter needs Bash to read history"
+grep -q "^tools: .*Bash" "$ROOT/$VS" \
+    && bad "spec voter must not have Bash — it has no history to read" \
+    || ok "spec voter has no Bash (docs only)"
+
+# The skill: source split, no priming, consensus means one answer, and the always-raise stop
+chk  "$VT" "issue-voter-spec"           "vote dispatches the spec voter"
+chk  "$VT" "issue-voter-code"           "vote dispatches the code voter"
+chk  "$VT" "plan-reviewer"              "vote reuses the plan reviewer as third voter"
+chkw "$VT" "NGUỒN KHÁC NHAU, nếu không phiếu vô nghĩa" "vote states why same-source voters are worthless"
+chkw "$VT" "sai giống nhau"             "vote names correlated failure as the risk"
+chkw "$VT" "KHÔNG mồi"                  "vote keeps guesses out of the briefs"
+chkw "$VT" "không ai thấy phiếu ai"     "vote runs the voters blind to each other"
+chkw "$VT" "CÙNG MỘT ĐÁP ÁN"            "vote requires one shared answer for consensus"
+chkw "$VT" "Dưới 3 phiếu" "vote refuses to round up from two"
+chkw "$VT" "KHÔNG thay được quyền quyết" "vote states consensus cannot replace a human decision"
+chk  "$VT" "Luôn raise"                 "vote always raises the protected categories"
+chkw "$VT" "không hoàn tác được"         "vote always raises destructive changes"
+chkw "$VT" "KHÔNG tự phân xử"            "vote does not adjudicate a voter disagreement"
+chkw "$VT" "tự đóng ba vai"              "vote refuses to fake a ballot by itself"
+chkw "$VT" "rủi ro thấp hơn"             "vote does not report consensus as a guarantee"
+
+# Raised issues split by who can actually decide
+chkw "$VT" "hỏi review nội bộ\|Hỏi review nội bộ" "vote routes conflicts to internal review"
+chkw "$VT" "Hỏi khách hàng"             "vote routes unspecified issues to the customer"
+chkw "$VT" "xếp \*\*hỏi khách\*\*"      "vote defaults an unclear route to asking the customer"
+
+chk "commands/vote.md" "vote-issues"              "vote command names its skill"
+chkw "commands/vote.md" "different sources"       "vote command states the source split"
+chkw "commands/vote.md" "never replaces a human decision" "vote command states the always-raise stop"
+chk "README.md" "numokit:vote"                    "README documents the vote command"
+chkw "README.md" "sai giống nhau"                 "README explains correlated failure"
+chk "$ENTRY" "issue-voter-spec"                   "entry lists the voters"
+
 # plan-reviewer: adversarial audit of the finished plan. Unlike requirement-reviewer it MUST
 # see what it reviews, so the defence is different — verify every source itself, and measure
 # impact before looking at the plan's own table.

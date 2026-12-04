@@ -114,6 +114,7 @@ Và nhắc lại luật #9 — **trong code không có comment tiếng Việt**,
 | `/numokit:refactor <mục tiêu>` | Đo ảnh hưởng → **gate** → sửa từng bước → test xác minh không đổi hành vi | **CÓ** |
 | `/numokit:cleanup [phạm vi]` | Quét sạch repo theo luật #7–#12 → **gate** → xoá | **CÓ** |
 | `/numokit:feedback <link PR>` | Nhận feedback khách trên PR → **gate** → sửa code → soạn trả lời **song ngữ en/jp** | **CÓ** |
+| `/numokit:vote [nguồn]` | **3 agent tra 3 nguồn khác nhau** → bỏ phiếu các vấn đề chưa rõ; 3/3 → đã rõ, dưới 3 → raise | không (chỉ đọc) |
 | `/numokit:publish [phạm vi]` | Đẩy artifact đã xong lên **Obsidian vault** dùng chung + sinh index | không (ghi ra kho) |
 
 **Quy tắc chung:** 5 lệnh đầu chỉ đọc, chạy thoải mái. 4 lệnh sửa code **đều dừng ở human gate** trước
@@ -121,9 +122,28 @@ khi sửa. Hai lệnh còn lại không sửa code nhưng **đưa nội dung ra 
 `review-pr` vì đăng comment là hành vi công khai, `publish` vì đẩy tài liệu của khách cho cả team đọc.
 Artifact kết thúc bằng `> Review: PENDING`; người duyệt đổi thành `> Review: APPROVED`.
 
-## Peer review — hai kiểu, cho hai việc khác nhau
+## Peer review — ba kiểu, cho ba việc khác nhau
 
-numokit có **hai** agent peer review, và chúng chống hai nguy cơ khác nhau. Đừng lẫn.
+numokit có **bốn** agent review và chúng chống ba nguy cơ khác nhau. Đừng lẫn.
+
+### Bỏ phiếu (`/numokit:vote`) — ba nguồn, không phải ba bản sao
+
+Ba agent cùng prompt, cùng nguồn sẽ **sai giống nhau** — "3/3 đồng thuận" khi đó chỉ chứng minh một lỗi
+được sao ba lần. Nên ba voter bị **chia nguồn và cấm lẫn sân**:
+
+| Voter | Nguồn | Bị cấm |
+|---|---|---|
+| `issue-voter-spec` | tài liệu yêu cầu, plan đã duyệt | **không mở file nguồn** |
+| `issue-voter-code` | source, test, `git log`, PR cũ | **không mở spec** |
+| `plan-reviewer` | plan, phạm vi, lệch spec | — |
+
+Sự mù của mỗi voter với nguồn của voter khác **chính là** thứ làm phiếu có giá trị.
+
+- **Đồng thuận = CÙNG MỘT ĐÁP ÁN**, không phải cùng nói "tìm được". Ba đáp án khác nhau là bất đồng.
+- **Dưới 3 phiếu → raise**, không làm tròn.
+- **Đồng thuận KHÔNG thay quyền quyết của người.** Quyết định nghiệp vụ của khách · dữ liệu/bảo mật/không
+  hoàn tác được · hành vi trông như bug → **luôn raise dù 3/3**. Bỏ chặn này là biến lệnh thành cách
+  agent tự chốt thay khách rồi gọi đó là "đồng thuận".
 
 | | `requirement-reviewer` (`/numokit:review`) | `plan-reviewer` (`/numokit:plan`) |
 |---|---|---|
