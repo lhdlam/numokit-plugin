@@ -39,6 +39,7 @@
 | `/numokit:refactor <mục tiêu>` | Đo ảnh hưởng → lưới an toàn → **gate** → sửa từng bước xanh | **CÓ** |
 | `/numokit:cleanup [phạm vi]` | Quét sạch theo luật #7–#12 → báo cáo → **gate** → xoá | **CÓ** |
 | `/numokit:feedback <link PR>` | Nhận feedback khách → **gate** → sửa code → trả lời **song ngữ en/jp**, không tự đăng | **CÓ** |
+| `/numokit:vote [nguồn]` | **3 agent tra 3 nguồn khác nhau** → bỏ phiếu vấn đề chưa rõ; 3/3 → đã rõ, dưới 3 → raise | không |
 | `/numokit:publish [phạm vi]` | Đẩy artifact đã xong lên **Obsidian vault** dùng chung + sinh index | không |
 
 5 lệnh đầu **chỉ đọc**, chạy thoải mái. 4 lệnh sửa code **đều dừng ở human gate**.
@@ -121,6 +122,59 @@ Hai ngoại lệ có chủ đích:
   directive, graph lập chỉ mục cấu trúc nên không thấy.
 - **Comment gửi khách** (`review-pr`, `feedback`) **không mang hậu tố `[graph]`/`[grep]`** — nguồn bằng
   chứng là thông tin nội bộ, chỉ nằm trong ghi chú và bản nháp lưu lại.
+
+## Bỏ phiếu vấn đề chưa rõ — `/numokit:vote`
+
+Vấn đề chưa rõ nằm chờ hàng tuần vì mỗi cái tốn một người đi tra tài liệu rồi tra code. Lệnh này chạy
+chuyến đi đó **ba lần song song, từ ba điểm xuất phát khác nhau**, rồi bỏ phiếu.
+
+### Ba nguồn khác nhau, không phải ba bản sao
+
+Ba agent cùng prompt, cùng nguồn sẽ **sai giống nhau** — "3/3 đồng thuận" khi đó chỉ chứng minh một lỗi
+được sao ba lần. Nên ba voter bị chia nguồn và **cấm lẫn sân**:
+
+| Voter | Nguồn | Câu hỏi nó trả lời | Bị cấm |
+|---|---|---|---|
+| `issue-voter-spec` | tài liệu yêu cầu, plan đã duyệt, tài liệu khách | *đã có ai quy định chưa?* | **không mở file nguồn** |
+| `issue-voter-code` | source, test, `git log`, PR cũ, migration | *hiện làm gì? từng được quyết chưa?* | **không mở spec** |
+| `plan-reviewer` | plan, phạm vi, lệch spec, `open-questions.md` | *trong ngữ cảnh kế hoạch đã chốt chưa?* | — |
+
+Sự mù của mỗi voter với nguồn của voter khác **chính là** thứ làm phiếu có giá trị. Brief chỉ chứa vấn
+đề + nguồn của riêng nó — không phỏng đoán, không phiếu của ai khác. Ba agent chạy song song, không ai
+thấy phiếu ai.
+
+### Kiểm phiếu
+
+| | Kết quả | Xử lý |
+|---|---|---|
+| 3/3 **cùng một đáp án** | ✅ Đồng thuận | ghi đáp án + **cả ba trích dẫn** |
+| 3/3 nhưng **đáp án khác nhau** | 🔀 Mâu thuẫn | raise — nêu từng phía |
+| 2/3 | ⚖ Thiếu phiếu | raise — ai không tìm được, đã tìm ở đâu |
+| 1/3 · 0/3 | ❓ Không có nguồn | raise — **thường phải hỏi khách** |
+
+**Đồng thuận là CÙNG MỘT ĐÁP ÁN**, không phải cùng nói "tìm được". Dưới 3 phiếu thì raise — không làm
+tròn từ 2.
+
+### Raise chia hai luồng
+
+| Loại | Dấu hiệu | Đưa cho ai |
+|---|---|---|
+| **Hỏi review nội bộ** | voter **tìm thấy** nhưng mâu thuẫn; tài liệu tự mâu thuẫn; code không nhất quán; nghi bug | dev lead / BA |
+| **Hỏi khách hàng** | **không nguồn nào** quy định; là quyết định nghiệp vụ | khách — skill soạn sẵn câu hỏi |
+
+### Đồng thuận không thay được quyền quyết của người
+
+Ba loại **luôn raise dù 3/3**:
+
+- **Quyết định nghiệp vụ của khách** — giá, quy tắc tính, luồng nghiệp vụ, điều khoản
+- **Dữ liệu / bảo mật / không hoàn tác được**
+- **Hành vi hiện tại trông như bug** — ba agent đồng thuận rằng "code đang làm X" **không** biến X thành đúng
+
+> Bỏ chặn này là biến lệnh thành cách agent tự chốt thay khách rồi gọi đó là "đồng thuận" — đúng thứ
+> numokit tồn tại để ngăn.
+
+Và 3/3 là **rủi ro thấp hơn, không phải bảo đảm**: ba agent vẫn có thể cùng bỏ sót một tài liệu không
+ai index.
 
 ## Peer review — hai kiểu, cho hai nguy cơ khác nhau
 
