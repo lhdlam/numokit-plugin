@@ -324,6 +324,79 @@ chk "skills/spec-sync/SKILL.md" "KHÔNG tự phân xử" "spec-sync does not adj
 chk "skills/plan-change/SKILL.md" "cần xác minh"   "plan admits insufficient evidence"
 chk "skills/impact/SKILL.md"      "cần xác minh"   "impact admits insufficient evidence"
 
+# /numokit:batch — N tasks in parallel. Three things make it safe rather than a way to
+# fan out N unsupervised agents: the human gate survives (moved, not removed), each task
+# gets its own worktree, and overlapping tasks are never run in parallel.
+BT="skills/batch-tasks/SKILL.md"
+TI="agents/task-implementer.md"
+BC="commands/batch.md"
+
+has_file "$BT" "batch-tasks skill exists"
+has_file "$TI" "task-implementer agent exists"
+head -5 "$ROOT/$TI" | grep -q "^name: task-implementer" && ok "task-implementer has frontmatter name" \
+                                                        || bad "task-implementer frontmatter name"
+
+# task-implementer is the ONLY agent allowed to write. Every other agent reviews, and a
+# reviewer that can edit what it reviews is not a reviewer.
+grep -qE "^tools: .*Edit" "$ROOT/$TI" && ok "task-implementer can write code" \
+                                      || bad "task-implementer needs Edit to implement"
+writers=""
+for a in "$ROOT"/agents/*.md; do
+    n="$(basename "$a" .md)"
+    [[ "$n" == "task-implementer" ]] && continue
+    grep -qE "^tools: .*(Edit|Write|NotebookEdit)" "$a" && writers+="$n "
+done
+[[ -z "$writers" ]] && ok "task-implementer is the only agent with write tools" \
+                    || bad "these agents must not write: $writers"
+
+# The gate is moved, not removed — and it is enforced at the hook, not just in prose
+chkw "$BT" "Fan-out không được xoá human gate" "batch states the gate is moved, not removed"
+chkw "$BT" "hai lượt"                          "batch runs in two passes"
+chkw "$BT" "pre-tool-gate"                     "batch names the hook that enforces its gate"
+grep -q "batch-tasks" "$ROOT/hooks/pre-tool-gate.sh" \
+    && ok "pre-tool-gate gates batch-tasks" || bad "pre-tool-gate must gate batch-tasks"
+chkw "$BT" "Không có đường tắt"                "batch gate has no bypass flag"
+
+# Worktree isolation: N agents cannot share one checkout
+chkw "$BT" "git worktree add -b"               "batch creates an explicit worktree per task"
+chkw "$BT" "tên nhánh đoán được"               "batch explains why it names branches itself"
+chkw "$TI" "không ra khỏi worktree"            "implementer must stay in its own worktree"
+chkw "$BT" "không bao giờ ghi đè nhánh đang có" "batch never clobbers an existing branch"
+chkw "$BT" "KHÔNG xoá"                         "batch refuses to remove a dirty worktree"
+
+# Overlapping tasks are stacked, never parallel — and the stacking trap is documented
+chkw "$BT" "chuyển sang tuần tự"               "overlapping tasks are run sequentially"
+chkw "$BT" "dựng trên nhánh task trước"        "stacked branches are based on the previous task"
+chkw "$BT" "KHÔNG dựng trên"                   "stacked PR description warns it is not based on main"
+chkw "$BT" "bị xoá"                            "batch documents the GitHub retarget-on-delete trap"
+chkw "$BT" "rộng nhất chạy trước"              "batch orders a stacked group by blast radius"
+
+# Verification split: agent checks build/lint/area tests, the human runs the full suite
+chkw "$BT" "KHÔNG chạy full suite"             "batch never runs the full suite"
+chkw "$TI" "KHÔNG chạy full suite"             "implementer never runs the full suite"
+chk  "$TI" "full_suite_run"                    "implementer reports it did not run the full suite"
+chkw "$BT" "CHƯA kiểm"                         "PR description states what was NOT verified"
+chkw "$TI" "Đỏ thì nói đỏ"                     "implementer reports red honestly"
+chkw "$TI" "không sửa expected cho khớp actual" "implementer must not green-wash"
+
+# Scope: the plan is a contract, and one fix round only
+chkw "$TI" "CHỈ làm đúng phần plan nói"        "implementer stays inside the approved plan"
+chk  "$TI" "out_of_scope"                      "implementer reports what it deliberately left alone"
+chkw "$TI" "KHÔNG merge"                       "implementer never merges or pushes"
+chkw "$BT" "Fix đúng một vòng"                 "batch fixes exactly one round"
+chkw "$BT" "KHÔNG tự phân xử"                  "batch does not adjudicate conflicts itself"
+chkw "$BT" "Tối đa 3 task"                     "batch caps the batch at three tasks"
+
+# It hands back branches, not merges or PRs
+chkw "$BT" "KHÔNG merge"                       "batch never merges"
+chkw "$BT" "gh pr create"                      "batch names the PR command it refuses to run"
+chkw "$BC" "never runs the full suite"         "batch command states the full suite stays with the dev"
+
+# Unanswered questions must stay unanswered, not be guessed at
+chkw "$TI" "KHÔNG tự đoán"                     "implementer does not guess an unresolved question"
+chk  "$TI" "blocked"                           "implementer reports what it could not do"
+chkw "$BT" "luôn raise dù 3/3"                 "batch keeps the always-raise rule from vote"
+
 # No invented identifier codes leaked into numokit's own docs
 if grep -rqE "TC-[A-Z0-9]{2}|REQ-[0-9]{2}|BUG-[A-Z0-9]{2}|OQ-[0-9]" \
      --include="*.md" "$ROOT" 2>/dev/null; then

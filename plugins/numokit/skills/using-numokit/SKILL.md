@@ -115,16 +115,41 @@ Và nhắc lại luật #9 — **trong code không có comment tiếng Việt**,
 | `/numokit:cleanup [phạm vi]` | Quét sạch repo theo luật #7–#12 → **gate** → xoá | **CÓ** |
 | `/numokit:feedback <link PR>` | Nhận feedback khách trên PR → **gate** → sửa code → soạn trả lời **song ngữ en/jp** | **CÓ** |
 | `/numokit:vote [nguồn]` | **3 agent tra 3 nguồn khác nhau** → bỏ phiếu các vấn đề chưa rõ; 3/3 → đã rõ, dưới 3 → raise | không (chỉ đọc) |
+| `/numokit:batch <N task>` | **Tối đa 3 task một lượt**: plan → soát plan → bỏ phiếu → **gate** → N agent code **song song**, mỗi task một worktree + một nhánh → peer review → nhánh thật + `pr-<slug>.md` | **CÓ** |
 | `/numokit:publish [phạm vi]` | Đẩy artifact đã xong lên **Obsidian vault** dùng chung + sinh index | không (ghi ra kho) |
 
-**Quy tắc chung:** 5 lệnh đầu chỉ đọc, chạy thoải mái. 4 lệnh sửa code **đều dừng ở human gate** trước
+**Quy tắc chung:** 5 lệnh đầu chỉ đọc, chạy thoải mái. 5 lệnh sửa code **đều dừng ở human gate** trước
 khi sửa. Hai lệnh còn lại không sửa code nhưng **đưa nội dung ra ngoài** → cũng luôn phải xác nhận:
 `review-pr` vì đăng comment là hành vi công khai, `publish` vì đẩy tài liệu của khách cho cả team đọc.
 Artifact kết thúc bằng `> Review: PENDING`; người duyệt đổi thành `> Review: APPROVED`.
 
+### `/numokit:batch` — fan-out mà gate không mất
+
+Lệnh duy nhất phóng nhiều agent **sửa code song song**, nên nó là lệnh dễ phá luật #1 nhất. Ba điều giữ
+nó an toàn:
+
+1. **Gate được DỊCH, không bị BỎ.** Lệnh chạy **hai lượt**: lượt 1 plan + soát + bỏ phiếu (không chạm
+   code), dừng ở gate; lượt 2 mới code. Lượt 2 bị `pre-tool-gate.sh` **chặn thật** khi còn `plan-*.md`
+   chưa APPROVED. Rút một task khỏi lô = **xoá plan của nó** (một plan PENDING chặn cả lô).
+2. **Mỗi task một `git worktree`.** N agent trên một checkout sẽ ghi đè file của nhau. Skill tự
+   `git worktree add -b` để tên nhánh **đoán được** và báo trước ở gate; dùng chung `.git` nên nhánh có
+   sẵn trong repo chính — **không cần push**.
+3. **Task đụng nhau KHÔNG chạy song song.** Task B sửa hàm task A vừa đổi signature → hai nhánh **đều
+   xanh khi test riêng** rồi vỡ lúc merge. Nhóm chồng nhau chuyển sang **xếp tầng**: nhánh sau dựng trên
+   nhánh trước. GitHub chỉ tự chuyển base của nhánh xếp tầng khi nhánh nền **bị xoá** — bẫy numokit từng
+   mắc thật — nên PR description của nhánh xếp tầng **mở đầu** bằng cảnh báo thứ tự merge.
+
+`task-implementer` là **agent duy nhất** trong numokit có Edit/Write. Bốn agent review còn lại đều chỉ
+đọc. Nó không được ra khỏi worktree của mình, không merge, không push, không mở PR.
+
+**Kiểm tra chia đôi:** agent chạy build · lint · type-check · **test vùng vừa sửa**; **full suite là
+việc của người**. Nhánh không build nổi thì không nên tới tay người, nhưng báo "tests pass" sau khi chỉ
+chạy một phần thì tệ hơn là không báo. Mọi `pr-<slug>.md` có mục **CHƯA kiểm** ghi rõ phần chưa chạy.
+
 ## Peer review — ba kiểu, cho ba việc khác nhau
 
-numokit có **bốn** agent review và chúng chống ba nguy cơ khác nhau. Đừng lẫn.
+numokit có **bốn** agent review, chống ba nguy cơ khác nhau. Đừng lẫn. (Agent thứ năm,
+`task-implementer`, **không** review — nó là agent duy nhất **viết code**, dùng trong `/numokit:batch`.)
 
 ### Bỏ phiếu (`/numokit:vote`) — ba nguồn, không phải ba bản sao
 
