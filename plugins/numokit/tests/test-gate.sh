@@ -21,19 +21,22 @@ gate() {
         | bash "$HOOK" >/dev/null 2>&1; echo $? )
 }
 
-# No plan → everything allowed
-for s in fixbug refactor cleanup address-feedback; do
+# No plan → everything allowed. For batch-tasks this is what lets its FIRST pass
+# (plan + review + vote, no code touched) run at all.
+for s in fixbug refactor cleanup address-feedback batch-tasks; do
     [[ "$(gate "$s")" == "0" ]] && ok "no plan: $s allowed" || bad "no plan must not block $s"
 done
 
-# Pending plan → code-touching skills blocked
+# Pending plan → code-touching skills blocked. For batch-tasks this is the real
+# enforcement of its mid-pipeline gate: the fan-out pass cannot start while any
+# plan it just wrote is still PENDING.
 printf '# Plan: x\n> Review: PENDING\n' > "$TMP/docs/numokit/plan-x.md"
-for s in fixbug refactor cleanup address-feedback; do
+for s in fixbug refactor cleanup address-feedback batch-tasks; do
     [[ "$(gate "$s")" == "1" ]] && ok "pending plan: $s blocked" || bad "pending plan must block $s"
 done
 
 # Read-only skills are never gated, even with a pending plan
-for s in plan-change impact spec-sync review-requirements review-pr; do
+for s in plan-change impact spec-sync review-requirements review-pr vote-issues; do
     [[ "$(gate "$s")" == "0" ]] && ok "pending plan: read-only $s still allowed" \
                                 || bad "read-only $s must never be blocked"
 done
@@ -41,16 +44,23 @@ done
 # Approved → allowed again
 printf '# Plan: x\n> Review: APPROVED\n' > "$TMP/docs/numokit/plan-x.md"
 [[ "$(gate fixbug)" == "0" ]] && ok "approved plan: fixbug allowed" || bad "approved plan must allow fixbug"
+[[ "$(gate batch-tasks)" == "0" ]] && ok "approved plan: batch-tasks fan-out allowed" \
+                                   || bad "approved plan must allow the batch fan-out pass"
 
-# Any one pending among several blocks
+# Any one pending among several blocks. This is exactly why dropping a task from a
+# batch means DELETING its plan: leaving it PENDING holds up the whole batch.
 printf '# Plan: y\n> Review: PENDING\n' > "$TMP/docs/numokit/plan-y.md"
 [[ "$(gate fixbug)" == "1" ]] && ok "one of several plans pending: fixbug blocked" \
                               || bad "must block when any plan is pending"
+[[ "$(gate batch-tasks)" == "1" ]] && ok "one plan pending blocks the whole batch" \
+                                   || bad "one pending plan must block batch-tasks"
 
 # Deleting the stale plan unblocks
 rm "$TMP/docs/numokit/plan-y.md"
 [[ "$(gate fixbug)" == "0" ]] && ok "deleting a stale plan unblocks fixbug" \
                               || bad "deleting a stale plan must unblock"
+[[ "$(gate batch-tasks)" == "0" ]] && ok "deleting a dropped task's plan unblocks the batch" \
+                                   || bad "deleting a plan must unblock batch-tasks"
 
 # Unknown skill and non-Skill tools are never touched
 [[ "$(gate something-else)" == "0" ]] && ok "unknown skill is not gated" || bad "unknown skill must not be gated"

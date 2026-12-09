@@ -40,9 +40,10 @@
 | `/numokit:cleanup [phạm vi]` | Quét sạch theo luật #7–#12 → báo cáo → **gate** → xoá | **CÓ** |
 | `/numokit:feedback <link PR>` | Nhận feedback khách → **gate** → sửa code → trả lời **song ngữ en/jp**, không tự đăng | **CÓ** |
 | `/numokit:vote [nguồn]` | **3 agent tra 3 nguồn khác nhau** → bỏ phiếu vấn đề chưa rõ; 3/3 → đã rõ, dưới 3 → raise | không |
+| `/numokit:batch <N task>` | **≤ 3 task/lượt**: plan → soát → bỏ phiếu → **gate** → N agent code **song song**, mỗi task 1 worktree + 1 nhánh → peer review → nhánh thật + `pr-<slug>.md` | **CÓ** |
 | `/numokit:publish [phạm vi]` | Đẩy artifact đã xong lên **Obsidian vault** dùng chung + sinh index | không |
 
-5 lệnh đầu **chỉ đọc**, chạy thoải mái. 4 lệnh sửa code **đều dừng ở human gate**.
+5 lệnh đầu **chỉ đọc**, chạy thoải mái. 5 lệnh sửa code **đều dừng ở human gate**.
 Hai lệnh đưa nội dung ra ngoài cũng luôn phải xác nhận: `review-pr` **không bao giờ tự đăng comment**,
 `publish` **không bao giờ tự đẩy** — cả hai đều trình bản nháp / bảng kế hoạch để duyệt trước.
 
@@ -175,6 +176,73 @@ Ba loại **luôn raise dù 3/3**:
 
 Và 3/3 là **rủi ro thấp hơn, không phải bảo đảm**: ba agent vẫn có thể cùng bỏ sót một tài liệu không
 ai index.
+
+## Nhiều task một lượt — `/numokit:batch`
+
+Chạy từng task một nghĩa là trả tiền cho cùng một ngữ cảnh nhiều lần. Lệnh này nhận **tối đa 3 task**,
+đưa cả nhóm qua trọn pipeline, và giao lại **mỗi task một nhánh thật** — đã review, đã build được — để
+developer tự checkout và chạy full suite.
+
+```
+/numokit:batch <N task>
+        │
+   ┌────┴── LƯỢT 1 · chỉ đọc ──────────────────────┐
+   │  plan từng task  →  plan-reviewer soát        │
+   │  bỏ phiếu (chỉ task còn câu hỏi)              │
+   │  dò xung đột giữa các plan                    │
+   └────┬───────────────────────────────────────────┘
+   🚦 GATE — người đọc N plan, câu hỏi còn treo, bản đồ xung đột
+   ┌────┴── LƯỢT 2 · song song, mỗi task 1 worktree ┐
+   │  task-implementer → requirement-reviewer       │
+   │  → fix 1 vòng → build/lint/test vùng đụng tới  │
+   │  → pr-<slug>.md                                │
+   └────┬───────────────────────────────────────────┘
+   nhánh thật trong repo chính + bảng tổng kết
+        │
+   dev:  git checkout <nhánh> && <full suite>
+```
+
+### Ba điều giữ nó an toàn
+
+**1. Gate được dịch, không bị bỏ.** Luật #1 là human gate trước khi sửa code; một lệnh phóng N agent tự
+code sẽ xoá sạch luật đó. Nên gate về **đúng một chỗ**: sau plan + bỏ phiếu, trước khi bất kỳ task nào
+sửa code. Lượt 2 bị `pre-tool-gate.sh` **chặn thật** khi còn `plan-*.md` chưa APPROVED — chặn ở tầng
+hook, không phải lời hứa trong tài liệu. Rút một task khỏi lô = **xoá plan của nó**; một plan PENDING
+chặn cả lô.
+
+**2. Mỗi task một `git worktree`.** Nhiều agent không dùng chung một checkout được — chúng ghi đè file
+của nhau, và `git stash` của agent này làm mất code của agent kia. Skill tự `git worktree add -b` (thay
+vì worktree tự động) để tên nhánh **đoán được** và báo trước ở gate. Dùng chung `.git` nên nhánh **có
+sẵn trong repo chính** — không cần push.
+
+**3. Task đụng nhau không chạy song song.** Task B sửa hàm mà task A vừa đổi signature → hai nhánh
+**đều xanh khi test riêng** rồi vỡ lúc merge; đó là kiểu lỗi tệ nhất vì không gì bắt được nó sớm. Nhóm
+chồng nhau chuyển sang **xếp tầng**: nhánh sau dựng trên nhánh trước, không dựng trên `main`.
+
+> ⚠ GitHub chỉ tự chuyển base của nhánh xếp tầng khi nhánh nền **bị xoá**. numokit từng mắc bẫy này
+> thật: một PR xếp tầng merge vào nhánh trung gian, tính năng không bao giờ lên `main` dù GitHub báo
+> "merged". Nên PR description của nhánh xếp tầng **mở đầu** bằng cảnh báo thứ tự merge.
+
+### Kiểm tra chia đôi
+
+| | Ai chạy |
+|---|---|
+| build · lint · type-check | **agent** — không pass thì đánh dấu 🔴 rõ ràng |
+| test của vùng vừa sửa | **agent** |
+| **full suite** | **developer**, trong terminal |
+
+Nhánh không build nổi thì không nên tới tay người. Nhưng báo "tests pass" sau khi chỉ chạy một phần thì
+tệ hơn là không báo — nên mọi `pr-<slug>.md` có mục **CHƯA kiểm** ghi rõ phần chưa chạy và lệnh để chạy.
+
+### `task-implementer` — agent duy nhất viết code
+
+Bốn agent review của numokit đều **chỉ đọc**. `task-implementer` là ngoại lệ duy nhất, nên luật của nó
+chặt hơn: không ra khỏi worktree của mình (ghi ra ngoài là phá một task đang chạy song song), chỉ làm
+đúng phần plan đã duyệt (thấy thứ khác đáng sửa thì ghi `out_of_scope`, không sửa), **không merge,
+không push, không mở PR**, và câu hỏi chưa có đáp án thì **để lại** chứ không đoán.
+
+**3 task song song không nhanh gấp 3** — lượt 1 tuần tự và gate chờ người. Lợi ích thật là nhận 3 nhánh
+đã review và đã build được trong một lượt.
 
 ## Peer review — hai kiểu, cho hai nguy cơ khác nhau
 

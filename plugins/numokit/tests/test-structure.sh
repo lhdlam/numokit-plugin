@@ -44,8 +44,8 @@ fi
 has "$ROOT/skills/using-numokit/SKILL.md" "using-numokit entry skill exists"
 
 # Every command must map to a skill that exists
-declare -a CMDS=(plan impact spec-sync review review-pr fixbug refactor cleanup feedback publish vote)
-declare -a SKILLS=(plan-change impact spec-sync review-requirements review-pr fixbug refactor cleanup address-feedback publish-vault vote-issues)
+declare -a CMDS=(plan impact spec-sync review review-pr fixbug refactor cleanup feedback publish vote batch)
+declare -a SKILLS=(plan-change impact spec-sync review-requirements review-pr fixbug refactor cleanup address-feedback publish-vault vote-issues batch-tasks)
 for i in "${!CMDS[@]}"; do
     has "$ROOT/commands/${CMDS[$i]}.md"          "command /numokit:${CMDS[$i]} exists"
     has "$ROOT/skills/${SKILLS[$i]}/SKILL.md"    "skill ${SKILLS[$i]} exists"
@@ -60,6 +60,16 @@ for s in "$ROOT"/skills/*/SKILL.md; do
     head -5 "$s" | grep -q "^name: " && grep -q "^description: " "$s" \
         && ok "$n has frontmatter name + description" \
         || bad "$n frontmatter incomplete"
+done
+
+# Every agent needs frontmatter name + description + an explicit tools line. A missing
+# tools line means the agent inherits everything, which would silently hand write access
+# to a reviewer that must never have it.
+for a in "$ROOT"/agents/*.md; do
+    n="$(basename "$a" .md)"
+    head -6 "$a" | grep -q "^name: " && grep -q "^description: " "$a" && grep -q "^tools: " "$a" \
+        && ok "agent $n has frontmatter name + description + tools" \
+        || bad "agent $n frontmatter incomplete (needs name, description, tools)"
 done
 
 # Hooks
